@@ -1,0 +1,25 @@
+{
+  "name": "@beehive/skills",
+  "version": "0.0.0",
+  "type": "module",
+  "bin": {
+    "beehive-skill": "bin/beehive-skill.js"
+  },
+  "scripts": {
+    "dev": "bun src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "templates"
+  ],
+  "dependencies": {
+    "commander": "^13.1.0",
+    "yaml": "^2.8.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
