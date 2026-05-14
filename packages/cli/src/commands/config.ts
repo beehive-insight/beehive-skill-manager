@@ -1,9 +1,8 @@
 import type { Command } from "commander";
 import process from "node:process";
-import YAML from "yaml";
 
-import type { CommonCliOptions } from "../types.js";
-import { ConfigService } from "../config/service.js";
+import type { CommonCliOptions } from "@beehive-insight/skills-core";
+import { ConfigService, fileExists } from "@beehive-insight/skills-core";
 import { addCommonOptions } from "./common.js";
 
 export function registerConfigCommands(params: { program: Command; configService: ConfigService }): void {
@@ -13,9 +12,29 @@ export function registerConfigCommands(params: { program: Command; configService
     config.command("list").action(async (options: CommonCliOptions) => {
       const cwd = process.cwd();
       const cliOverrides = params.configService.buildCliOverridesFromOptions(options);
-      const { config } = await params.configService.loadEffectiveConfig({ cwd, cliOverrides });
-      process.stdout.write(YAML.stringify(config, { lineWidth: 0 }));
+      const res = await params.configService.loadEffectiveConfigWithEntries({ cwd, cliOverrides });
+      for (const entry of res.entries) {
+        process.stdout.write(`${JSON.stringify(entry)}\n`);
+      }
     })
+  );
+
+  addCommonOptions(
+    config
+      .command("get")
+      .argument("<key>")
+      .action(async (key: string, options: CommonCliOptions) => {
+        const cwd = process.cwd();
+        const cliOverrides = params.configService.buildCliOverridesFromOptions(options);
+        const res = await params.configService.loadEffectiveConfigWithEntries({ cwd, cliOverrides });
+        const found = res.entries.find((e) => e.key === key);
+        if (!found) {
+          process.stderr.write(`未找到配置项: ${key}\n`);
+          process.exitCode = 1;
+          return;
+        }
+        process.stdout.write(`${JSON.stringify(found)}\n`);
+      })
   );
 
   addCommonOptions(
@@ -32,4 +51,18 @@ export function registerConfigCommands(params: { program: Command; configService
       process.stdout.write("OK\n");
     })
   );
+
+  config.command("paths").action(async () => {
+    const cwd = process.cwd();
+    const userConfigPath = params.configService.getUserConfigPath();
+    const projectConfigPath = params.configService.getProjectConfigPath(cwd);
+    process.stdout.write(
+      `${JSON.stringify({
+        userConfigPath,
+        userConfigExists: await fileExists(userConfigPath),
+        projectConfigPath,
+        projectConfigExists: await fileExists(projectConfigPath)
+      })}\n`
+    );
+  });
 }

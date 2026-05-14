@@ -10,3 +10,4 @@ pnpm-debug.log*
 dist
 **/dist
 .env
+tsconfig.tsbuildinfo

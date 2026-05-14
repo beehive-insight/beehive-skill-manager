@@ -1,18 +1,24 @@
 {
-    "name": "beehive-skill-manager",
-    "private": true,
-    "scripts": {
-        "beehive-skill": "bun packages/cli/src/index.ts",
-        "dev": "pnpm -C packages/cli dev",
-        "build": "pnpm -C packages/cli build",
-        "lint": "node -e \"process.exit(0)\"",
-        "test": "node -e \"process.exit(0)\""
-    },
-    "engines": {
-        "node": ">=18.0.0"
-    },
-    "devDependencies": {
-        "@types/node": "^24",
-        "typescript": "^6.0.3"
-    }
+  "name": "beehive-skill-manager",
+  "private": true,
+  "scripts": {
+    "dev:ui": "pnpm -C packages/client-ui dev",
+    "dev:server": "pnpm -C packages/server dev"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@vitest/ui": "^4.1.7",
+    "supertest": "^7.2.2",
+    "tsdown": "^0.22.0",
+    "tsx": "^4.22.3",
+    "vite": "^8.0.14",
+    "vitest": "^4.1.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/supertest": "^7.2.0",
+    "typescript": "^5.9.3"
+  }
 }

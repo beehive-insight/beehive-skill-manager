@@ -2,23 +2,21 @@ import type { Command } from "commander";
 import readline from "node:readline/promises";
 import process from "node:process";
 
-import type { Config } from "../types.js";
-import { normalizeWindowsPath } from "../utils/path.js";
-import { mergeDeep } from "../utils/object.js";
-import { readYamlFile, writeYamlFile } from "../config/yaml.js";
-import { ConfigService } from "../config/service.js";
-import { WorkspaceTemplateService } from "../workspace/template.js";
+import { ConfigService, mergeDeep, normalizeWindowsPath, readYamlFile, WorkspaceTemplateService, writeYamlFile } from "@beehive-insight/skills-core";
+import type { Config } from "@beehive-insight/skills-core";
 import { addCommonOptions } from "./common.js";
 
 type InitOptions = {
-  registry?: string;
   workspaceDir?: string;
   target?: string;
   skillsDir?: string;
-  source?: "registry" | "workspace" | "dir";
+  source?: "workspace" | "dir" | "artifact";
   sourceDir?: string;
+  artifact?: string;
+  artifactDir?: string;
   yes: boolean;
   force: boolean;
+  user: boolean;
 };
 
 async function promptIfMissing(params: {
@@ -43,9 +41,10 @@ export function registerInitCommand(params: {
       .command("init")
     .option("--yes", "跳过交互（缺失必填项会报错）", false)
     .option("--force", "覆盖写入 workspace 模板文件", false)
+    .option("--user", "写入用户级配置 ~/.beehive-skill-config.yaml（默认写项目配置）", false)
     .action(async (options: InitOptions) => {
       const cwd = process.cwd();
-      const configPath = params.configService.getProjectConfigPath(cwd);
+      const configPath = options.user ? params.configService.getUserConfigPath() : params.configService.getProjectConfigPath(cwd);
       const existing = (await readYamlFile<Config>(configPath)) ?? {};
 
       const cliOverrides = params.configService.buildCliOverridesFromOptions(options);
@@ -53,24 +52,13 @@ export function registerInitCommand(params: {
 
       const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
       try {
-        merged.registry = merged.registry ?? {};
         merged.workspace = merged.workspace ?? {};
         merged.targets = merged.targets ?? {};
         merged.targets.trae = merged.targets.trae ?? {};
-        merged.security = merged.security ?? {};
         merged.install = merged.install ?? {};
         merged.install.source = merged.install.source ?? {};
 
-        merged.install.source.default = merged.install.source.default ?? "registry";
-
-        if (merged.install.source.default === "registry") {
-          merged.registry.default = await promptIfMissing({
-            label: "registry.default (例如 http://localhost:4873)",
-            current: merged.registry.default,
-            rl,
-            yes: options.yes
-          });
-        }
+        merged.install.source.default = merged.install.source.default ?? "workspace";
 
         if (merged.install.source.default === "workspace") {
           merged.workspace.dir = await promptIfMissing({
@@ -90,23 +78,19 @@ export function registerInitCommand(params: {
           });
         }
 
-        if (merged.install.source.default === "registry" && merged.registry.default) {
-          merged.registry.scopes = merged.registry.scopes ?? {};
-          if (!merged.registry.scopes["@beehive"] && !options.yes) {
-            const input = (await rl.question('registry.scopes["@beehive"] (回车=同 registry.default): ')).trim();
-            merged.registry.scopes["@beehive"] = input || merged.registry.default;
-          } else if (!merged.registry.scopes["@beehive"] && options.yes) {
-            merged.registry.scopes["@beehive"] = merged.registry.default;
-          }
+        if (merged.install.source.default === "artifact") {
+          merged.install.source.artifactDir = await promptIfMissing({
+            label: "install.source.artifactDir (artifact 根目录，例如 <workspace.dir>/artifacts)",
+            current: merged.install.source.artifactDir,
+            rl,
+            yes: options.yes
+          });
         }
 
         merged.targets.default = merged.targets.default ?? "trae";
         if (merged.targets.default === "trae") {
           merged.targets.trae.skillsDir = merged.targets.trae.skillsDir ?? ".trae/skills";
         }
-
-        merged.security.verifyIntegrity = merged.security.verifyIntegrity ?? true;
-        merged.security.requireScopeRegistry = merged.security.requireScopeRegistry ?? true;
 
         const errs = params.configService.validateConfig(merged);
         if (errs.length) throw new Error(`配置不完整：${errs.join("; ")}`);

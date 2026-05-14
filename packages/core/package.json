@@ -1,0 +1,20 @@
+{
+  "name": "@beehive-insight/skills-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pacote": "^21.5.0",
+    "tar": "^7.5.15",
+    "yaml": "^2.9.0"
+  }
+}

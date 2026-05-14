@@ -1,11 +1,7 @@
 import type { Command } from "commander";
-import fs from "node:fs/promises";
-import path from "node:path";
 import process from "node:process";
 
-import { ConfigService } from "../config/service.js";
-import { normalizeWindowsPath } from "../utils/path.js";
-import { ensureDir } from "../utils/fs.js";
+import { ConfigService, doctorConfig } from "@beehive-insight/skills-core";
 
 export function registerDoctorCommand(params: { program: Command; configService: ConfigService }): void {
   params.program.command("doctor").action(async () => {
@@ -18,22 +14,11 @@ export function registerDoctorCommand(params: { program: Command; configService:
       return;
     }
 
-    if (config.workspace?.dir) {
-      const workspaceDir = normalizeWindowsPath(config.workspace.dir as string);
-      try {
-        await ensureDir(workspaceDir);
-        const testFile = path.join(workspaceDir, ".beehive-skill.write-test");
-        await fs.writeFile(testFile, "ok", "utf8");
-        await fs.unlink(testFile);
-        process.stdout.write(`workspace 可写: ${workspaceDir}\n`);
-      } catch (e) {
-        process.stderr.write(`workspace 不可写: ${workspaceDir}\n`);
-        process.stderr.write(`${String((e as Error | undefined)?.message ?? e)}\n`);
-        process.exitCode = 1;
-        return;
-      }
+    const res = await doctorConfig(config);
+    for (const m of res.messages) {
+      (m.level === "error" ? process.stderr : process.stdout).write(`${m.message}\n`);
     }
-
-    process.stdout.write("OK\n");
+    if (res.ok) process.stdout.write("OK\n");
+    if (!res.ok) process.exitCode = 1;
   });
 }

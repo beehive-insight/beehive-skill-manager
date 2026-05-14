@@ -1,2 +1,9 @@
 packages:
   - "packages/*"
+minimumReleaseAgeExclude:
+  - vite@8.0.14
+
+git-checks: false
+
+allowBuilds:
+  esbuild: true
