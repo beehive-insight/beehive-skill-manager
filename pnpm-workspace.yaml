@@ -2,6 +2,10 @@ packages:
   - "packages/*"
 minimumReleaseAgeExclude:
   - vite@8.0.14
+  - '@ai-sdk/gateway@3.0.133'
+  - '@ai-sdk/openai@3.0.72'
+  - '@ai-sdk/provider-utils@4.0.30'
+  - ai@6.0.207
 
 git-checks: false
 

@@ -11,6 +11,7 @@ import WorkspaceLayout from "./pages/workspace";
 import WorkspaceArtifactsPage from "./pages/workspace/artifacts";
 import WorkspaceDocsPage from "./pages/workspace/docs";
 import WorkspaceOverviewPage from "./pages/workspace/overview";
+import { CopilotPage } from "./pages/copilot";
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
               <Route path="config" element={<ProjectConfigPage />} />
               <Route path="doctor" element={<DoctorPage />} />
             </Route>
+            <Route path="/copilot" element={<CopilotPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/projects" replace />} />
         </Routes>

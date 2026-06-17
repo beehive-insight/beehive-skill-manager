@@ -5,14 +5,19 @@ import type { BaselineFile, BeehiveSkillBaseline } from "../types.js";
 import { listFilesRecursive, normalizeRelativePath, SKILL_LOCAL_SENTINEL_FILENAME, SKILL_META_FILENAME } from "./layout.js";
 import { parseBeehiveSkillDecl, readSkillDeclJsonFromSkillDir, normalizeSkillDeclJsonForContentHash } from "./decl.js";
 import { computeBaselineContentHash, sha256Buffer, sha256File, sha256String } from "./hash.js";
-import { resolveSkillFiles } from "../sources/pack-files.js";
+import { resolveSkillFilesWithExistence } from "../sources/pack-files.js";
 
 async function listManagedFilesForBaseline(skillDir: string): Promise<string[]> {
   try {
     const declJson = await readSkillDeclJsonFromSkillDir(skillDir);
     if (Object.prototype.hasOwnProperty.call(declJson, "files")) {
       const decl = parseBeehiveSkillDecl(declJson, { declPath: path.join(skillDir, "beehive-skill.json") });
-      return await resolveSkillFiles({ skillDir, declFiles: decl.files });
+      // 使用 resolveSkillFilesWithExistence 而非 resolveSkillFiles：
+      // 后者会强制加入 SKILL.md / beehive-skill.json，即使磁盘上不存在；
+      // computeContentShaForPath 对不存在的文件 readFile 会抛 ENOENT。
+      // resolveSkillFilesWithExistence 返回的 files 仍包含 missing，必须用 missing 数组显式过滤。
+      const { files, missing } = await resolveSkillFilesWithExistence({ skillDir, declFiles: decl.files });
+      return files.filter((f) => !missing.includes(f));
     }
   } catch {
     // fall through to backward-compatible full scan

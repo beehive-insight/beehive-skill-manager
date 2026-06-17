@@ -1,4 +1,8 @@
 import type {
+  AIConfigPutRequest,
+  AIConfigPutResponse,
+  AIConfigResponse,
+  AIModelValidateResponse,
   ApplyResponse,
   InstallApplyRequest,
   InstallPrepareRequest,
@@ -19,6 +23,7 @@ import type {
   WorkspaceSkillFile,
   WorkspaceSummary
 } from "@beehive-insight/skills-contracts";
+import type { Conversation } from "../stores/copilotStore";
 
 export type HttpError = Error & { status?: number; payload?: unknown };
 
@@ -152,5 +157,98 @@ export const api = {
   },
   publishWorkspaceSkill(body: WorkspacePublishRequest): Promise<WorkspacePublishResponse> {
     return httpRequest<WorkspacePublishResponse>("/api/workspace/publish", { method: "POST", body: JSON.stringify(body) });
+  },
+
+  getAIConfig(): Promise<AIConfigResponse["config"]> {
+    return httpRequest<AIConfigResponse>("/api/ai/config").then((r) => r.config);
+  },
+
+  saveAIConfig(body: AIConfigPutRequest): Promise<AIConfigPutResponse["config"]> {
+    return httpRequest<AIConfigPutResponse>("/api/ai/config", { method: "PUT", body: JSON.stringify(body) }).then((r) => r.config);
+  },
+
+  /**
+   * 校验当前生效的 AI 模型连通性（只读 server-side config，不接收 body）。
+   * 服务端强制 12s 超时；任何情况都返回 200 + { ok, latencyMs, message }。
+   */
+  validateAIModel(): Promise<AIModelValidateResponse> {
+    return httpRequest<AIModelValidateResponse>("/api/ai/model-validate", { method: "POST" });
+  },
+
+  listConversations(): Promise<Array<Omit<Conversation, "messages">>> {
+    return httpRequest<Array<Omit<Conversation, "messages">>>("/api/ai/conversations");
+  },
+
+  getConversation(id: string): Promise<Conversation> {
+    return httpRequest<Conversation>(`/api/ai/conversations/${encodeURIComponent(id)}`);
+  },
+
+  createConversation(body: { id?: string; title?: string }): Promise<Conversation> {
+    return httpRequest<Conversation>("/api/ai/conversations", { method: "POST", body: JSON.stringify(body) });
+  },
+
+  renameConversation(id: string, title: string): Promise<Conversation> {
+    return httpRequest<Conversation>(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title })
+    });
+  },
+
+  deleteConversation(id: string): Promise<{ ok: true }> {
+    return httpRequest<{ ok: true }>(`/api/ai/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  /**
+   * 流式 chat：按 `text/plain` 字节流读 delta 文本。
+   * Server 端点：`POST /api/ai/chat/:conversationId`，body `{ message, context? }`。
+   * Tool calls 由 Vercel AI SDK 在服务端消化，client 只看到 assistant 文本；
+   * 文本中可能嵌入 ```json action``` 块，由 use-chat-service 解析。
+   *
+   * context（v1.x Phase 4）：可选上下文，由 CopilotPage 从 URL ?projectId&skillId 透传；
+   * 后端会附加到 system message 末尾，不修改 message 本身。
+   */
+  async *chatTextStream(
+    conversationId: string,
+    message: string,
+    options?: { signal?: AbortSignal; context?: { projectId?: string; skillId?: string } }
+  ): AsyncGenerator<{ delta: string }, void, void> {
+    const signal = options?.signal;
+    const ctx = options?.context;
+    const body: { message: string; context?: { projectId?: string; skillId?: string } } = { message };
+    if (ctx && (ctx.projectId || ctx.skillId)) body.context = ctx;
+    const response = await fetch(`/api/ai/chat/${encodeURIComponent(conversationId)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      const e = new Error(`HTTP ${response.status}: ${text}`) as HttpError;
+      e.status = response.status;
+      throw e;
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error("No response body");
+    }
+
+    const decoder = new TextDecoder();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const delta = decoder.decode(value, { stream: true });
+        if (delta) yield { delta };
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore
+      }
+    }
   }
 };

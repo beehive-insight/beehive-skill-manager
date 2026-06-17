@@ -42,7 +42,7 @@ export function TableView({ skills, loading, publishLoading, onPublish, onViewFi
       },
       {
         title: "Actions",
-        width: 260,
+        width: 240,
         render: (_v, r) => (
           <div className="flex items-center gap-2">
             <Button

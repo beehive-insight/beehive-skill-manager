@@ -11,3 +11,10 @@ dist
 **/dist
 .env
 tsconfig.tsbuildinfo
+.env.*
+
+!.env.example
+!.gitkeep
+
+
+vercel-skills

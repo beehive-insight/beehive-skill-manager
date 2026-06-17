@@ -1,6 +1,6 @@
 import { Spin } from "antd";
 import { useRequest } from "ahooks";
-import { Boxes, FolderKanban, Settings } from "lucide-react";
+import { Boxes, FolderKanban, Settings, Bot } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 
 import { NotConfigured } from "../not-configured";
@@ -8,7 +8,8 @@ import { api, getErrorMessage } from "../../services/api";
 
 const navItems = [
   { to: "/workspace", icon: Boxes, label: "Workspace" },
-  { to: "/projects", icon: FolderKanban, label: "Projects" }
+  { to: "/projects", icon: FolderKanban, label: "Projects" },
+  { to: "/copilot", icon: Bot, label: "Copilot" }
 ] as const;
 
 export function AppLayout() {

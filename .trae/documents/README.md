@@ -1,193 +1,132 @@
-# @beehive-insight/skills 文档总目录
+# 📚 Beehive Skill Manager · 文档体系
 
-## 文档体系说明
-
-本文档为 `@beehive-insight/skills` 项目的统一文档索引，提供文档间的交叉导航能力。所有分类文档均通过相对路径链接关联，确保文档跳转畅通。
+> 本目录是 `@beehive-insight/skills` 项目的**唯一文档入口**。
+> 任何接手者（含 AI 助手）从这里开始。
 
 ---
 
-## 📋 文档分类总览
+## 🚀 5 分钟理解项目
+
+1. **产品定位** → [design/00-product-vision.md](./design/00-product-vision.md)
+2. **架构总览** → [architecture/00-overview.md](./architecture/00-overview.md)
+3. **数据流** → [architecture/02-data-flow.md](./architecture/02-data-flow.md)
+4. **当前能力** → [architecture/03-current-state.md](./architecture/03-current-state.md)
+5. **当前要做什么** → [tasks/current-sprint.md](./tasks/current-sprint.md)
+
+---
+
+## 📂 目录结构
 
 ```
-📁 文档目录
-├── 📄 README.md（本文档）
-├── 📁 design/
-│   └── 📄 design.md（产品需求与设计规范）
-├── 📁 frontend/
-│   ├── 📄 client-ui-design.md（前端设计细节）
-├── 📁 backend/
-│   ├── 📄 config-spec.md（配置规范）
-│   └── 📄 registry-idea.md（Registry分发方案）
-└── 📁 plans/
-    ├── 📄 backend-dev-plan.md（后端/CLI/Core 开发计划）
-    ├── 📄 frontend-dev-plan.md（前端开发计划）
-    └── 📄 agent-handoff-prompt.md（开发交接指南）
-```
-
----
-
-## 1️⃣ 设计需求文档（Design）
-
-**分类说明**：包含产品需求、设计规范、交互原型说明等相关文档。
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [design.md](./design/design.md) | 统一设计文档（总需求 + 架构基线） | [前端技术](./frontend/client-ui-design.md) · [后端技术](./backend/config-spec.md) · [后端计划](./plans/backend-dev-plan.md) · [前端计划](./plans/frontend-dev-plan.md) |
-
-**核心内容**：
-- 产品背景与目标
-- 核心原则与约束（drift不静默覆盖、安全默认、Core为准等）
-- 总体架构设计
-- 关键流程定义（init/install/upgrade/push/uninstall等）
-- 元信息文件规范
-- 验收标准与实现进度
-
-👉 [进入设计需求文档](./design/design.md)
-
----
-
-## 2️⃣ 前端技术文档（Frontend）
-
-**分类说明**：前端领域的技术方案、架构设计、开发规范、部署指南等内容。
-
-### 2.1 前端设计细节
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [client-ui-design.md](./frontend/client-ui-design.md) | Client UI 设计说明 | [设计基线](./design/design.md) · [前端开发计划](./plans/frontend-dev-plan.md) |
-
-**核心内容**：
-- 信息架构（IA）与路由约定
-- 交互与安全策略（写操作确认、冲突处理）
-- 状态治理（loading/empty/error统一）
-- UI组件与样式约束
-- 目录与命名约定
-- 数据流与API约定
-
-👉 [进入前端设计细节](./frontend/client-ui-design.md)
-
-### 2.2 前端开发计划
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [frontend-dev-plan.md](./plans/frontend-dev-plan.md) | Client UI 开发执行计划 | [前端设计](./frontend/client-ui-design.md) · [后端开发计划](./plans/backend-dev-plan.md) |
-
-**核心内容**：
-- 项目概述与依赖关系
-- 前端包与工程约定
-- UI交付物清单（Projects视角、Workspace视角）
-- 状态治理与可复用组件
-- 当前进度与下一步建议
-
-👉 [进入前端开发计划](./plans/frontend-dev-plan.md)
-
----
-
-## 3️⃣ 后端技术文档（Backend）
-
-**分类说明**：后端的系统架构、接口定义、数据库设计、部署运维等技术资料。
-
-### 3.1 配置规范
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [config-spec.md](./backend/config-spec.md) | 配置规范文档 | [设计基线](./design/design.md) · [后端开发计划](./plans/backend-dev-plan.md) |
-
-**核心内容**：
-- 配置层级与优先级（默认值→用户级→项目级→环境变量→CLI参数）
-- 配置文件格式与校验
-- 配置项详细说明（Targets、Workspace、安装策略、安装源等）
-- 项目manifest规范
-- CLI命令输出规范
-
-👉 [进入配置规范](./backend/config-spec.md)
-
-### 3.2 Registry分发方案
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [registry-idea.md](./backend/registry-idea.md) | Registry分发方案（可选方案） | [设计基线](./design/design.md) · [配置规范](./backend/config-spec.md) |
-
-**核心内容**：
-- Registry作为可选artifact获取渠道
-- 与现有架构的关系
-- 配置与安全建议
-- 迁移注意事项
-
-👉 [进入Registry分发方案](./backend/registry-idea.md)
-
----
-
-## 4️⃣ 开发计划文档（Plans）
-
-**分类说明**：项目的开发里程碑、任务排期、交付节点等内容。
-
-### 4.1 后端开发计划（CLI/Core/Server）
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [backend-dev-plan.md](./plans/backend-dev-plan.md) | 后端/CLI/Core 开发计划 | [设计基线](./design/design.md) · [配置规范](./backend/config-spec.md) · [前端开发计划](./plans/frontend-dev-plan.md) |
-
-**核心内容**：
-- 分阶段里程碑（阶段0-13）
-- 各阶段目标、关键文件、验收标准、预计工时
-- 当前实现状态（阶段0-12已完成，阶段13进行中）
-- 依赖管理约束
-
-👉 [进入后端开发计划](./plans/backend-dev-plan.md)
-
-### 4.2 前端开发计划（client-ui）
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [frontend-dev-plan.md](./plans/frontend-dev-plan.md) | 前端开发计划（交付物/页面/里程碑） | [前端技术](./frontend/client-ui-design.md) · [后端开发计划](./plans/backend-dev-plan.md) |
-
-### 4.3 开发交接指南
-
-| 文档名称 | 说明 | 关联文档 |
-|---------|------|---------|
-| [agent-handoff-prompt.md](./plans/agent-handoff-prompt.md) | 多智能体协作交接Prompt | [设计基线](./design/design.md) · [后端开发计划](./plans/backend-dev-plan.md) · [前端开发计划](./plans/frontend-dev-plan.md) |
-
-**核心内容**：
-- 项目定位与硬约束
-- 代码位置快速导航
-- 管理端补充上下文
-- 任务执行格式要求
-- Windows优先注意事项
-
-👉 [进入开发交接指南](./plans/agent-handoff-prompt.md)
-
----
-
-## 📌 文档关联图
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    设计基线 (design.md)                   │
-│         ↙           ↓           ↘           ↘           │
-│   前端设计       配置规范      Registry        开发计划   │
-│ client-ui-   config-       registry-     backend-      │
-│ design.md    spec.md       idea.md       dev-plan.md    │
-│       ↓                      ↓                      │
-│   前端开发计划              交接指南                    │
-│   frontend-dev-plan.md     agent-handoff-             │
-│                             prompt.md                  │
-└─────────────────────────────────────────────────────────┘
+documents/
+├── design/                # 🎯 产品需求（"做什么"）
+│   ├── 00-product-vision.md
+│   ├── 01-features.md
+│   ├── 02-user-stories.md
+│   ├── 03-roadmap.md
+│   ├── 04-constraints.md
+│   └── 05-acceptance.md
+│
+├── architecture/          # 🏗️ 架构 / 已落地（"怎么做 / 已做了什么"）
+│   ├── 00-overview.md
+│   ├── 01-monorepo-layout.md
+│   ├── 02-data-flow.md
+│   ├── 03-current-state.md
+│   ├── 04-api-surface.md
+│   ├── 05-key-mechanisms.md
+│   ├── 06-server-architecture.md
+│   └── 07-copilot-architecture.md
+│
+├── tasks/                 # ✅ 任务 / 验收（"现在该做什么"）
+│   ├── README.md
+│   ├── current-sprint.md
+│   ├── backlog.md
+│   ├── templates/
+│   │   └── task-template.md
+│   ├── TASK-2026-07-08-001-fix-server-tsc.md
+│   ├── TASK-2026-07-08-003-http-source-spike.md
+│   └── done/              # 已完成归档（按月）
+│       └── 2026-07/
+│           └── TASK-2026-07-08-002-doc-converge.md
+│
+├── frontend/              # 🎨 前端闭环
+│   ├── client-ui-design.md
+│   ├── components.md
+│   └── current-state.md
+│
+├── backend/               # ⚙️ 后端闭环（server + cli + core）
+│   ├── config-spec.md
+│   ├── cli-commands.md
+│   ├── server-api.md
+│   ├── core-mechanisms.md
+│   └── current-state.md
+│
+├── articles/              # 📝 沉淀产物（Copilot 五张图等）
+│
+├── rules/                 # 🚨 强制规则
+│   └── safe-rule.md
+│
+└── archive/               # 🗄️ 临时暂存（review 后删除）
+    ├── 2026-Q1-Q2/        # 旧 plan / 旧 design
+    └── changelog/         # 旧 design 原文
 ```
 
 ---
 
-## 📝 更新日志
+## 🧭 按角色查文档
 
-| 日期 | 更新内容 |
-|-----|---------|
-| 2026-05-26 | 初始化文档分类体系，建立四类文档目录结构 |
+| 我是... | 先读 |
+|---|---|
+| **新接手者** | [architecture/00-overview.md](./architecture/00-overview.md) → [design/00-product-vision.md](./design/00-product-vision.md) |
+| **AI 助手** | [tasks/current-sprint.md](./tasks/current-sprint.md) → 任务卡片 → 关联 architecture 文档 |
+| **产品 / 架构师** | [design/](./design/) 全套 |
+| **前端开发** | [frontend/](./frontend/) 全套 + [architecture/04-api-surface.md §2.4](./architecture/04-api-surface.md) |
+| **后端开发** | [backend/](./backend/) 全套 + [architecture/04-api-surface.md §2.1-2.3](./architecture/04-api-surface.md) |
+| **Copilot 开发** | [architecture/07-copilot-architecture.md](./architecture/07-copilot-architecture.md) |
+| **发版前** | [architecture/03-current-state.md §3](./architecture/03-current-state.md) + [design/05-acceptance.md](./design/05-acceptance.md) |
 
 ---
 
-## 🔗 快速导航
+## 📊 当前基线（2026-07-08）
 
-- [产品需求与设计规范](./design/design.md)
-- [前端技术文档](./frontend/)
-- [后端技术文档](./backend/)
-- [开发计划文档](./plans/)
+| 项 | 状态 |
+|---|---|
+| `pnpm -C packages/server exec vitest run` | ✅ 16 files / 240 / 240 passed |
+| `pnpm -C packages/client-ui exec vitest run` | ✅ 2 files / 19 / 19 passed |
+| `pnpm -C packages/client-ui exec tsc -b --noEmit` | ✅ 0 错 |
+| `pnpm -C packages/core exec tsc -b --noEmit` | ✅ 0 错 |
+| `pnpm -C packages/contracts exec tsc -b --noEmit` | ✅ 0 错 |
+| `pnpm -C packages/cli exec tsc -b --noEmit` | ✅ 0 错 |
+| `pnpm -C packages/server exec tsc -b --noEmit` | ❌ 2 个 TS6310 错误（待修） |
+| `pnpm -C packages/server build` | ❌ 失败（待修） |
+
+> 详细：[architecture/03-current-state.md §3](./architecture/03-current-state.md)
+> 修复任务：[tasks/TASK-2026-07-08-001-fix-server-tsc.md](./tasks/TASK-2026-07-08-001-fix-server-tsc.md)
+
+---
+
+## 🚨 硬约束
+
+> 任何修改前必读：[design/04-constraints.md](./design/04-constraints.md) + [architecture/05-key-mechanisms.md](./architecture/05-key-mechanisms.md) + [rules/safe-rule.md](./rules/safe-rule.md)
+
+- 🚫 **不绕过 Core 写文件**
+- 🚫 **不静默覆盖 drift**
+- 🚫 **不静默执行写操作**
+- 🚫 **不写死 API key / 内网地址**
+- 🚫 **不引入未在白名单的依赖**
+- 🚫 **不引入新的 HTTP 框架 / 日志库**
+- 🚫 **不引入未审批的 ActionType**
+
+---
+
+## 🔗 外部参考
+
+- [Vercel Labs `skills`](https://github.com/vercel-labs/skills)（V2.x 借鉴来源）
+- [AGENTS.md](../../AGENTS.md)（项目根，含硬约束 + 当前 baseline）
+
+---
+
+## 📜 历史
+
+- **2026-07-08**：完成文档体系收敛（R0-R7）。所有旧 plan/design 归档到 `archive/2026-Q1-Q2/`。
+- 详细 changelog：`archive/changelog/`

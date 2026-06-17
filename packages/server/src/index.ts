@@ -1,6 +1,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 
+import "./develop-env.js";
 import { createApp } from "./app.js";
 
 export function startServer(params?: { host?: string; port?: number }): http.Server {
@@ -13,4 +14,6 @@ export function startServer(params?: { host?: string; port?: number }): http.Ser
   return server;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).toString()) startServer();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).toString()) {
+  startServer();
+}

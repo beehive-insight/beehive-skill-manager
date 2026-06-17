@@ -40,7 +40,7 @@ export function CardView({ projects, loading, error, onView, onRemove }: CardVie
               ID: {p.id}
             </Typography.Text>
           </div>
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button
               size="small"
               className="border-app-border-subtle text-white/70 hover:text-white!"

@@ -46,7 +46,25 @@ export async function resolveSkillFiles(params: {
   declFiles?: BeehiveSkillDeclFiles;
 }): Promise<string[]> {
   const forced = [SKILL_DECL_FILENAME, SKILL_README_FILENAME];
-  const declared = params.declFiles ?? [];
+
+  // 区分 "未指定 declFiles" 和 "显式传空数组"：
+  // - declFiles === undefined：dir-source 常见用法（仅 beehive-skill.json 提供 id/version），
+  //   回退到全量扫描 skillDir 并保留所有磁盘上的文件 —— 对齐 baseline.ts 的
+  //   "backward-compatible full scan" 语义。否则 hello.txt 之类未被声明的文件
+  //   不会被打包 / 不会进 baseline / 不会被 push。
+  // - declFiles === []：调用方明确表示 "不要带任何额外文件"，只打包 forced。
+  // - declFiles === [...]：按声明列表 + forced。
+  if (params.declFiles === undefined) {
+    const result = new Set<string>();
+    const absFiles = await listFilesRecursive(params.skillDir);
+    for (const abs of absFiles) {
+      const rel = normalizeRelativePath(path.relative(params.skillDir, abs).split(path.sep).join("/"));
+      result.add(rel);
+    }
+    return Array.from(result).sort((a, b) => a.localeCompare(b));
+  }
+
+  const declared = params.declFiles;
   validateFilesPaths({ skillDir: params.skillDir, files: declared });
 
   const result = new Set<string>();

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { withTempDir } from "../test-utils/temp.js";
 import { PackFilesError, resolveSkillFiles, resolveSkillFilesWithExistence, validateFilesPaths } from "./pack-files.js";
+import { SKILL_DECL_FILENAME } from "../skills/layout.js";
 
 describe("validateFilesPaths", () => {
   it("accepts valid relative paths", async () => {
@@ -74,10 +75,18 @@ describe("resolveSkillFiles", () => {
     });
   });
 
-  it("works with undefined declFiles", async () => {
+  it("with undefined declFiles, falls back to full skillDir scan", async () => {
     await withTempDir(async (dir) => {
-      const result = await resolveSkillFiles({ skillDir: dir, declFiles: undefined });
-      expect(result).toEqual(["beehive-skill.json", "SKILL.md"]);
+      // 空目录：全扫结果为空（这是相对 dir-source 常见用法）。
+      const emptyResult = await resolveSkillFiles({ skillDir: dir, declFiles: undefined });
+      expect(emptyResult).toEqual([]);
+
+      // 非空目录：返回 skillDir 中所有文件的相对路径（不区分 forced / declared）。
+      await fs.writeFile(path.join(dir, "a.txt"), "a", "utf8");
+      await fs.writeFile(path.join(dir, "b.txt"), "b", "utf8");
+      await fs.writeFile(path.join(dir, SKILL_DECL_FILENAME), "{}", "utf8");
+      const fullResult = await resolveSkillFiles({ skillDir: dir, declFiles: undefined });
+      expect(fullResult).toEqual(["a.txt", "b.txt", SKILL_DECL_FILENAME]);
     });
   });
 

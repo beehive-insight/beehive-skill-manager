@@ -1,3 +1,23 @@
+// app.test.ts — 集成 / 冒烟测试（HTTP 端到端）
+//
+// 范围：
+// - 启动真实 Express app（createApp()）
+// - 通过 supertest 发 HTTP 请求
+// - 校验响应状态码 + 响应体
+//
+// 与单元测试的关系：
+// - 本文件：集成测试，端到端跑全栈路由链路
+// - features/*/Xxx.test.ts：单元测试，直调 service 函数
+//
+// 覆盖矩阵：
+// - GET /api/health
+// - /api/projects/*  CRUD + install/upgrade/uninstall/push 完整生命周期
+// - /api/workspace/*  summary/skills/artifacts/docs/import/publish/delete
+// - /api/ai/config    GET (env/client 两种来源 + mask) / PUT (dev 禁 / prod 允 / 校验)
+// - /api/ai/model-validate  POST (只读 server-side config，不回显 apiKey)
+// - /api/ai/conversations  CRUD + rename + 校验失败
+// - 404 / CORS / 错误路径 / legacy store 迁移
+
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import fs from "node:fs/promises";
@@ -519,6 +539,415 @@ describe("Workspace APIs", () => {
         const pub2 = await request(app).post("/api/workspace/publish").send({ skillId: sandbox.skillId });
         expect(pub2.status).toBe(200);
         expect(pub2.body).toMatchObject({ skillId: sandbox.skillId, version: sandbox.version2, status: "unchanged" });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("docs/:skillId/files: lists files for an imported skill", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        const fromDir = path.join(sandbox.dirSourceRoot, sandbox.skillId);
+
+        const imp = await request(app).post("/api/workspace/import").send({ skillId: sandbox.skillId, fromDir });
+        expect(imp.status).toBe(200);
+
+        // 写一个 SKILL.md 触发 endpoint 默认行为（listSkillFiles 总会把 SKILL.md 追加进去）
+        const skillDir = getWorkspacePackageSkillDir({ workspaceDir: String(sandbox.workspaceDir), skillId: sandbox.skillId });
+        await fs.writeFile(path.join(skillDir, "SKILL.md"), "doc\n", "utf8");
+
+        const files = await request(app).get(`/api/workspace/docs/${sandbox.skillId}/files`);
+        expect(files.status).toBe(200);
+        expect(Array.isArray(files.body)).toBe(true);
+        expect(files.body.find((f: any) => f.path === "SKILL.md")).toBeTruthy();
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("docs/:skillId/files: returns 404 for unknown skill", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        const res = await request(app).get("/api/workspace/docs/nope-not-real/files");
+        expect(res.status).toBe(404);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+});
+
+// ── Install / Upgrade prepare（直接测，不再仅经流程间接测）────────
+
+describe("Install / Upgrade prepare", () => {
+  it("install/prepare: ready when skill not installed", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const addRes = await request(app).post("/api/projects").send({ projectDir: sandbox.projectDir });
+      const id = addRes.body.id as string;
+
+      const prep = await request(app)
+        .post(`/api/projects/${id}/install/prepare`)
+        .send({ source: "dir", items: [{ skillId: sandbox.skillId }] });
+      expect(prep.status).toBe(200);
+      expect(prep.body.items[0].status).toBe("ready");
+    });
+  });
+
+  it("install/prepare: error on missing source version (workspace source)", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const addRes = await request(app).post("/api/projects").send({ projectDir: sandbox.projectDir });
+      const id = addRes.body.id as string;
+
+      const prep = await request(app)
+        .post(`/api/projects/${id}/install/prepare`)
+        .send({ source: "workspace", items: [{ skillId: sandbox.skillId }] });
+      expect(prep.status).toBe(200);
+      expect(prep.body.items[0].status).toBe("error");
+    });
+  });
+
+  it("upgrade/prepare: ready when no drift and version differs", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const addRes = await request(app).post("/api/projects").send({ projectDir: sandbox.projectDir });
+      const id = addRes.body.id as string;
+
+      await request(app)
+        .post(`/api/projects/${id}/install/apply`)
+        .send({ source: "workspace", items: [{ skillId: sandbox.skillId, version: sandbox.version1 }] });
+
+      const prep = await request(app)
+        .post(`/api/projects/${id}/upgrade/prepare`)
+        .send({ source: "workspace", items: [{ skillId: sandbox.skillId, toVersion: sandbox.version2 }] });
+      expect(prep.status).toBe(200);
+      expect(prep.body.items[0].status).toBe("ready");
+    });
+  });
+});
+
+// ── AI API（完全无现有覆盖）──────────────────────────────────────
+
+describe("AI APIs", () => {
+  it("GET /api/ai/config returns hasApiKey+apiKeyMasked (L4 P1 协议)", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withEnv({ AI_API_KEY: "sk-verylongtestkey1234567890ab" }, async () => {
+        await withCwd(sandbox.projectDir, async () => {
+          const app = createApp();
+          const res = await request(app).get("/api/ai/config");
+          expect(res.status).toBe(200);
+          expect(res.body.source).toBe("env");
+          expect(res.body.editable).toBe(false);
+          // L4 P1：response 不再含 raw apiKey；只有 hasApiKey + apiKeyMasked
+          expect(res.body.config.hasApiKey).toBe(true);
+          expect(res.body.config.apiKeyMasked).toMatch(/^\*\*\*/);
+          expect(res.body.config.apiKeyMasked).toContain("7890ab".slice(-4));
+          expect((res.body.config as Record<string, unknown>).apiKey).toBeUndefined();
+        });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("PUT /api/ai/config forbidden in dev (env source)", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        const res = await request(app).put("/api/ai/config").send({ provider: "openai" });
+        expect(res.status).toBe(500);
+        expect(String(res.body.message ?? "")).toMatch(/环境变量/);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("PUT /api/ai/config allowed in production mode + 保留 apiKey 三态语义", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withEnv({ NODE_ENV: "production", AI_API_KEY: "sk-initial1234567890" }, async () => {
+        await withCwd(sandbox.projectDir, async () => {
+          const app = createApp();
+          // 1) 显式覆盖 apiKey
+          const res1 = await request(app)
+            .put("/api/ai/config")
+            .send({ provider: "deepseek", modelName: "deepseek-chat", apiKey: "sk-newkey1234567890zz" });
+          expect(res1.status).toBe(200);
+          expect(res1.body.config.provider).toBe("deepseek");
+          expect(res1.body.config.hasApiKey).toBe(true);
+          expect(res1.body.config.apiKeyMasked).toMatch(/^\*\*\*/);
+          // 2) 不带 apiKey → 保留前一次的 key（不能被空覆盖）
+          const res2 = await request(app).put("/api/ai/config").send({ modelName: "deepseek-coder" });
+          expect(res2.status).toBe(200);
+          expect(res2.body.config.modelName).toBe("deepseek-coder");
+          expect(res2.body.config.hasApiKey).toBe(true);
+          expect(res2.body.config.apiKeyMasked).toContain("90zz");
+          // 3) apiKey=null → 显式清空
+          const res3 = await request(app).put("/api/ai/config").send({ apiKey: null });
+          expect(res3.status).toBe(200);
+          expect(res3.body.config.hasApiKey).toBe(false);
+          expect(res3.body.config.apiKeyMasked).toBeUndefined();
+        });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("POST /api/ai/model-validate returns {ok:false} when config is incomplete (dev, no env)", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        // dev mode 无环境变量 → apiKey/baseURL 缺失，应返回 {ok:false}（不抛 5xx）
+        const res = await request(app).post("/api/ai/model-validate").send({});
+        expect(res.status).toBe(200);
+        expect(typeof res.body.ok).toBe("boolean");
+        expect(res.body.ok).toBe(false);
+        expect(typeof res.body.message).toBe("string");
+        // 不出现 apiKey 或敏感内容
+        expect(res.body.message).not.toMatch(/sk-/i);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("POST /api/ai/model-validate returns {ok,latencyMs,message} shape (dev, with env)", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withEnv({ AI_BASE_URL: "http://127.0.0.1:1", AI_API_KEY: "sk-test", AI_MODEL_NAME: "gpt-4o" }, async () => {
+        await withCwd(sandbox.projectDir, async () => {
+          const app = createApp();
+          // 指向不可达地址 → {ok:false, latencyMs, message}
+          const res = await request(app).post("/api/ai/model-validate").send({});
+          expect(res.status).toBe(200);
+          expect(typeof res.body.ok).toBe("boolean");
+          expect(res.body.ok).toBe(false);
+          expect(typeof res.body.latencyMs).toBe("number");
+          expect(typeof res.body.message).toBe("string");
+          // 不允许把 apiKey 回显到 message
+          expect(res.body.message).not.toContain("sk-test");
+        });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("PUT /api/ai/config returns 400 for invalid provider", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withEnv({ NODE_ENV: "production" }, async () => {
+        await withCwd(sandbox.projectDir, async () => {
+          const app = createApp();
+          const res = await request(app).put("/api/ai/config").send({ provider: "bogus" });
+          expect(res.status).toBe(400);
+          expect(String(res.body.message ?? "")).toMatch(/非法/);
+        });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("PUT /api/ai/config returns 400 for non-object body", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        const res = await request(app).put("/api/ai/config").send("not-json-object").set("content-type", "text/plain");
+        expect(res.status).toBe(400);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("Conversations: create → list → get → rename → delete", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+
+        const create = await request(app).post("/api/ai/conversations").send({ title: "first" });
+        expect(create.status).toBe(201);
+        const id = create.body.id as string;
+        expect(typeof id).toBe("string");
+
+        const list = await request(app).get("/api/ai/conversations");
+        expect(list.status).toBe(200);
+        expect(Array.isArray(list.body)).toBe(true);
+        expect(list.body.find((c: any) => c.id === id)).toBeTruthy();
+
+        const get = await request(app).get(`/api/ai/conversations/${id}`);
+        expect(get.status).toBe(200);
+        expect(get.body.id).toBe(id);
+        expect(get.body.title).toBe("first");
+
+        const rename = await request(app).patch(`/api/ai/conversations/${id}`).send({ title: "renamed" });
+        expect(rename.status).toBe(200);
+        expect(rename.body.title).toBe("renamed");
+
+        const del = await request(app).delete(`/api/ai/conversations/${id}`);
+        expect(del.status).toBe(200);
+
+        const get404 = await request(app).get(`/api/ai/conversations/${id}`);
+        expect(get404.status).toBe(404);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("Conversations: rename with empty title returns 400", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const app = createApp();
+        const create = await request(app).post("/api/ai/conversations").send({ title: "x" });
+        const id = create.body.id as string;
+
+        const res = await request(app).patch(`/api/ai/conversations/${id}`).send({ title: "" });
+        expect(res.status).toBe(400);
+
+        const ws2 = await request(app).patch(`/api/ai/conversations/${id}`).send({ title: "  " });
+        expect(ws2.status).toBe(400);
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+
+  it("Conversations: works without workspace.dir (server-global storage)", async () => {
+    const sandbox = await createSandbox({ withWorkspace: false });
+    try {
+      // ConfigService 会读 HOME/USERPROFILE 找 ~/.beehive-skill-config.yaml；这里强制指向 sandbox 根目录
+      // conversations 走 public/conversations/，不依赖 workspace.dir
+      await withEnv({ HOME: sandbox.baseDir, USERPROFILE: sandbox.baseDir }, async () => {
+        await withCwd(sandbox.projectDir, async () => {
+          const app = createApp();
+          const res = await request(app).post("/api/ai/conversations").send({ title: "no-ws-test" });
+          expect(res.status).toBe(201);
+          expect(res.body.title).toBe("no-ws-test");
+          expect(typeof res.body.id).toBe("string");
+        });
+      });
+    } finally {
+      await cleanSandbox(sandbox.baseDir);
+    }
+  });
+});
+
+// ── 错误路径 / 校验失败 ──────────────────────────────────────────
+
+describe("Error paths", () => {
+  it("install/apply with unknown action returns error", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const addRes = await request(app).post("/api/projects").send({ projectDir: sandbox.projectDir });
+      const id = addRes.body.id as string;
+
+      const installRes = await request(app)
+        .post(`/api/projects/${id}/install/apply`)
+        .send({ source: "dir", items: [{ skillId: sandbox.skillId }] });
+      expect(installRes.body.items[0].status).toBe("ok");
+
+      const installedDir = path.join(sandbox.projectDir, ".trae/skills", sandbox.skillId);
+      await fs.writeFile(path.join(installedDir, "extra.txt"), "x\n", "utf8");
+
+      const res = await request(app)
+        .post(`/api/projects/${id}/install/apply`)
+        .send({
+          source: "dir",
+          items: [{ skillId: sandbox.skillId }],
+          resolutions: [{ skillId: sandbox.skillId, action: "nope-not-real" }]
+        });
+      expect(res.status).toBe(200);
+      expect(res.body.items[0].status).toBe("error");
+    });
+  });
+
+  it("uninstall on never-installed skill returns error", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const addRes = await request(app).post("/api/projects").send({ projectDir: sandbox.projectDir });
+      const id = addRes.body.id as string;
+
+      const res = await request(app)
+        .post(`/api/projects/${id}/uninstall`)
+        .send({ skillIds: [sandbox.skillId], force: true });
+      expect(res.status).toBe(200);
+      expect(res.body.items[0].status).toBe("error");
+    });
+  });
+
+  it("workspace/artifacts/delete with bad skillId returns 400", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app, sandbox }) => {
+      const res = await request(app).post("/api/workspace/artifacts/delete").send({ skillId: "bad id with spaces!", version: "1.0.0" });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("bad_request");
+    });
+  });
+
+  it("workspace/import with non-existent fromDir returns 400", async () => {
+    await withSandboxApp({ withWorkspace: true }, async ({ app }) => {
+      const res = await request(app).post("/api/workspace/import").send({ skillId: "skill-x", fromDir: "/definitely/not/a/dir" });
+      expect(res.status).toBe(400);
+      expect(String(res.body.message ?? "")).toContain("不存在");
+    });
+  });
+
+  it("workspace/publish on unknown skill returns 404 (or 500 due to decl read)", async () => {
+    // publishSkill reads decl first; unknown skill will throw at core level → 500 via errorHandler
+    await withSandboxApp({ withWorkspace: true }, async ({ app }) => {
+      const res = await request(app).post("/api/workspace/publish").send({ skillId: "skill-unknown" });
+      // 不严格指定 404（接口可能抛 500 由 errorHandler 接住），只保证不是 200
+      expect(res.status).not.toBe(200);
+    });
+  });
+});
+
+// ── Store migration：从 legacy projects.json 自动迁移到 list.json ───
+
+describe("Store migration", () => {
+  it("legacy projects.json gets migrated to projects/list.json", async () => {
+    const sandbox = await createSandbox({ withWorkspace: true });
+    try {
+      await withCwd(sandbox.projectDir, async () => {
+        const dbDir = path.join(sandbox.workspaceDir as any, ".beehive-skills-manager-db", "projects");
+        await fs.mkdir(dbDir, { recursive: true });
+
+        // 写 legacy 文件
+        const legacy = JSON.stringify({
+          projects: [{ id: "abc123def456", projectDir: sandbox.projectDir, label: "legacy", addedAt: new Date().toISOString() }]
+        });
+        await fs.writeFile(path.join(sandbox.workspaceDir as any, ".beehive-skills-manager-db", "projects.json"), legacy, "utf8");
+
+        const app = createApp();
+        const res = await request(app).get("/api/projects");
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual([expect.objectContaining({ id: "abc123def456", label: "legacy" })]);
+
+        // 迁移后新文件应存在
+        const listPath = path.join(dbDir, "list.json");
+        const listExists = await fs
+          .stat(listPath)
+          .then(() => true)
+          .catch(() => false);
+        expect(listExists).toBe(true);
+
+        // 旧文件应被删
+        const legacyExists = await fs
+          .stat(path.join(sandbox.workspaceDir as any, ".beehive-skills-manager-db", "projects.json"))
+          .then(() => true)
+          .catch(() => false);
+        expect(legacyExists).toBe(false);
       });
     } finally {
       await cleanSandbox(sandbox.baseDir);

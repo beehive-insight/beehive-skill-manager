@@ -49,7 +49,7 @@ export function TableView({ projects, loading, onView, onRemove }: TableViewProp
       { title: "Project Dir", dataIndex: "projectDir", ellipsis: true },
       {
         title: "Actions",
-        width: 220,
+        width: 160,
         render: (_v, r) => (
           <div className="flex items-center gap-2">
             <Button size="small" className="border-app-border-subtle text-white/70 hover:text-white!" onClick={() => latest.current.onView(r.id)}>

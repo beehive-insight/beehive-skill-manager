@@ -1,0 +1,4 @@
+public/conversations/*.json
+public/logs
+**/public/logs
+**/debug-*.log

@@ -18,8 +18,12 @@
   "dependencies": {
     "@beehive-insight/skills-core": "workspace:*",
     "@beehive-insight/skills-contracts": "workspace:*",
+    "ai": "^6.0.207",
+    "@ai-sdk/openai": "^3.0.72",
     "express": "^5.2.1",
-    "unstorage": "^1.17.5"
+    "unstorage": "^1.17.5",
+    "zod": "^4.4.3",
+    "dotenv": "^16.4.5"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

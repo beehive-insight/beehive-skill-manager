@@ -12,7 +12,7 @@ import {
   SKILL_META_FILENAME
 } from "../skills/layout.js";
 import { readSkillDeclJsonFromSkillDir, writeSkillDeclJsonToSkillDir } from "../skills/decl.js";
-import { resolveSkillFiles } from "../sources/pack-files.js";
+import { resolveSkillFilesWithExistence } from "../sources/pack-files.js";
 import { getWorkspacePackageSkillDir } from "./storage.js";
 
 function assertSafeRelativePath(p: string): string {
@@ -43,7 +43,9 @@ async function resolvePushFileList(skillDir: string, metaBaselineFiles?: Baselin
       const declFiles: BeehiveSkillDeclFiles = Array.isArray(rawFiles)
         ? rawFiles.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim())
         : [];
-      return await resolveSkillFiles({ skillDir, declFiles });
+      // 使用 WithExistence + 过滤 missing：与 pack.ts / baseline.ts 同根因修复
+      const { files, missing } = await resolveSkillFilesWithExistence({ skillDir, declFiles });
+      return files.filter((f) => !missing.includes(f));
     }
   }
 

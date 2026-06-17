@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@beehive-insight/skills-contracts": "workspace:*",
+    "@ant-design/x": "^2.8.0",
+    "@ant-design/x-markdown": "^2.8.0",
     "ahooks": "^3.9.7",
     "lucide-react": "^1.16.0",
     "react": "^19.2.6",

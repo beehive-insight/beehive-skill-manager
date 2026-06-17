@@ -45,23 +45,25 @@ export function TableView({ data, loading, deleteLoading, onDelete }: TableViewP
         title: "Actions",
         width: 120,
         render: (_v, r) => (
-          <Button
-            danger
-            icon={<Trash2 size={16} />}
-            size="small"
-            loading={latest.current.deleteLoading}
-            onClick={() => {
-              Modal.confirm({
-                title: "确认删除该 artifact?",
-                content: `${r.skillId}@${r.version}`,
-                okText: "Delete",
-                okButtonProps: { danger: true },
-                onOk: () => latest.current.onDelete(r.skillId, r.version)
-              });
-            }}
-          >
-            Delete
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              danger
+              icon={<Trash2 size={16} />}
+              size="small"
+              loading={latest.current.deleteLoading}
+              onClick={() => {
+                Modal.confirm({
+                  title: "确认删除该 artifact?",
+                  content: `${r.skillId}@${r.version}`,
+                  okText: "Delete",
+                  okButtonProps: { danger: true },
+                  onOk: () => latest.current.onDelete(r.skillId, r.version)
+                });
+              }}
+            >
+              Delete
+            </Button>
+          </div>
         )
       }
     ],
