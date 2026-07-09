@@ -15,7 +15,8 @@
 
 | 来源 | 借鉴点 |
 |---|---|
-| [Vercel Labs `skills`](https://github.com/vercel-labs/skills) | SKILL.md 格式 / 多源（Git/registry）/ 多 agent 分发 / well-known |
+| [Vercel Labs `skills`](https://github.com/vercel-labs/skills) | SKILL.md 格式 / 多源（Git/registry）/ `.agents/skills` canonical 架构 / well-known / 安全缺口补齐（终端转义清理、sanitizeName） |
+| [pnpm](https://github.com/pnpm/pnpm) / [`symlink-dir`](https://github.com/pnpm/symlink-dir) | 版本化 store 单一事实来源思路 / 跨平台 symlink（Windows junction） |
 | 内部留白 | Skill-as-Agent / 元工具 / 流中断重连 / 协议版本化 |
 | 业务诉求 | 多 workspace 联邦 / Skill 签名 / 供应链审计 |
 
@@ -68,21 +69,65 @@
 | **B1** | `SKILL.md` 解析器（YAML frontmatter + Markdown body） | 兼容 Vercel 生态 | 与 `beehive-skill.json` 优先级 / 互转 | (待建) |
 | **B2** | `beehive-skill.json` ↔ `SKILL.md` 互转工具 | 双向兼容 | 字段映射损失 | (待建) |
 | **B3** | Skill 自描述资源（`scripts/` `references/` `assets/` 标准目录） | 与 Vercel / Claude Skills 对齐 | 资源引用规范 | (待建) |
+| **B4** | Internal skill 隐藏（`beehive-skill.json` 增加 `internal: true`） | workspace 里的开发中 / 测试 skill 不出现在 list / search / Copilot 工具结果 | 字段向后兼容 | (待建) |
 
 **关键决策点**：
 - B1/B2 纳入 V2.x
 - 不影响 V1.x 的 `beehive-skill.json` 主路径
 - 默认优先级：`beehive-skill.json` > `SKILL.md`（向后兼容）
 
-### 3.3 §C Agent 分发深化（**借鉴 Vercel 68 种代理**）
+**B4 关键设计点**：
+- `beehive-skill.json`（decl）新增可选字段 `internal?: boolean`
+- `scanInstalledSkills` 默认过滤 `internal: true` 的 skill
+- `searchSkills` Copilot tool 同样过滤
+- 显式 `--include-internal` 或 doctor 命令可查看
+- 借鉴来源：vercel-skills `skills.ts` 的 `metadata.internal` + `INSTALL_INTERNAL_SKILLS` 环境变量
 
-> 让 skill 一次安装，多代理使用。
+### 3.3 §C Multi-Target 分发（**借鉴 Vercel `.agents/skills` + pnpm store 模式**）
+
+> 让 skill 一次安装，多 target（trae / cursor / windsurf / ...）共享同一份文件。
+> 解决"同时用多个 agent，手动复制多份"的痛点。
+
+**核心架构：Canonical + Symlink**
+
+```
+.agents/skills/<id>/              ← Canonical（单一事实来源，真实文件）
+.trae/skills/<id>/                ← Symlink → .agents/skills/<id>/
+.cursor/skills/<id>/              ← Symlink → .agents/skills/<id>/
+```
+
+- `.agents/skills/` 是社区公认约定（Vercel skills / amp / antigravity 等均采用）
+- 各 target 目录通过 symlink 指向 canonical，改一处全生效
+- Windows 上用 junction（通过 `symlink-dir` 包处理，无需 Developer Mode）
+- 不用 hardlink：skill 文件可变（drift 场景），hardlink 会破坏 drift 检测
+
+**与 pnpm 的对比**：pnpm 的 hardlink 依赖"包不可变"前提；我们的 skill 可变，故用 symlink 而非 hardlink。但 pnpm 的"版本化 store 作为单一事实来源"思路值得借鉴。
 
 | 阶段 | 内容 | 价值 | 风险 | 任务卡片 |
 |---|---|---|---|---|
 | **C1** | Agent 配置清单化（`agents/*.yaml`） | 插件式新增 agent | 启动加载顺序 | (待建) |
-| **C2** | Symlink / Copy 双模式（Vercel 已有，我们未做） | 兼容性 + 单一事实源 | 跨平台 symlink | (待建) |
-| **C3** | Project 侧 `.trae/skills` 软链共享 | 节省空间、批量更新 | Windows 兼容 | (待建) |
+| **C2** | Canonical 层（`.agents/skills/`）+ symlink 分发 | 单一事实来源、多 target 共享 | meta.json 扩展、drift 检测适配 | (待建) |
+| **C3** | 引用计数式删除 + multi-target sync | 删除安全、更新一处全生效 | 引用计数逻辑复杂度 | (待建) |
+| **C4** | `--target trae,cursor` 多目标安装 | 一次命令装到多个 target | CLI 参数解析 | (待建) |
+| **C5** | Agent 环境检测（CLI 被 agent 程序化调用时自动非交互） | 避免 prompt 卡住 | 环境变量检测准确性 | (待建) |
+
+**C2 关键设计点**：
+- canonical 目录：`.agents/skills/<id>/`（真实文件 + `beehive-skill.meta.json`）
+- target 目录：`.trae/skills/<id>/` 等（symlink → canonical）
+- meta.json 扩展：`target` 从 `string` 改为 `string[]`（记录所有已安装 target）
+- drift 检测：在 canonical 上检测一次即可（symlink 透传）
+- 跨平台：用 `symlink-dir` 包处理 Windows junction / Unix symlink
+
+**C3 关键设计点**：
+- 删除某 target：先删 symlink，检查其他 target 是否还在引用 canonical
+- 最后一个 target 删除时，才删 canonical 真实文件
+- 更新：只更新 canonical，所有 symlink target 自动生效
+
+**C5 关键设计点**：
+- 检测 CLI 是否在 AI agent 环境内运行（环境变量 / 进程特征）
+- agent 环境下自动启用 `--yes` 模式，跳过交互式 prompt
+- 非 agent 环境保持现有交互行为
+- 借鉴来源：vercel-skills `detect-agent.ts` 的 `isRunningInAgent()` + 结果缓存
 
 ### 3.4 §D Copilot 演进
 
@@ -108,6 +153,24 @@
 | **E2** | Skill 签名 + 供应链审计 | 防伪 / 可追溯 | 密钥管理 |
 | **E3** | 多 workspace 联邦（企业场景） | 多团队协作 | 同步冲突 |
 | **E4** | Skill 评分 / 收藏 / 社区 | 生态 | 信任体系 |
+
+### 3.6 §G Doctor 增强（**借鉴 vercel-skills 上游删除检测**）
+
+> 增强 `doctor` 诊断能力，检测"上游已删除"的 skill。
+
+**背景**：当前 `workspace/sync.ts` 在 workspace 侧 skill 不存在时返回 `unknown`，用户无法区分"workspace 未配置"和"skill 已被上游删除"。
+
+| 阶段 | 内容 | 价值 | 风险 | 任务卡片 |
+|---|---|---|---|---|
+| **G1** | 上游删除检测（project 端 skill 的 workspace decl 已不存在） | 清理孤儿 skill、保持 project 与 workspace 一致 | 误报（workspace 暂时不可达 vs 真删除） | (待建) |
+
+**G1 关键设计点**：
+- `resolveWorkspaceSyncInfo` 增加 `workspace_deleted` 状态（区别于 `unknown`）
+- workspace 目录存在但该 skill 的 decl 不存在 → `workspace_deleted`
+- workspace 目录不存在 → `unknown`（保持现有行为）
+- `doctor` 命令扫描所有已安装 skill，对 `workspace_deleted` 的 skill 提示"上游已删除，是否卸载"
+- 非交互模式下只报告不操作
+- 借鉴来源：vercel-skills `update.ts:checkAndPromptForDeletions`
 
 ---
 

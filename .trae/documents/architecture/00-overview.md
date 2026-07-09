@@ -59,7 +59,9 @@ beehive-skill-manager/
                        ▼
                 ┌──────────────┐
                 │   Project    │   下游消费者（任意数量）
-                │  (项目侧)    │   .trae/skills/<id>/    (installed)
+                │  (项目侧)    │   .agents/skills/<id>/  (canonical, 规划中 §C2)
+                │              │   .trae/skills/<id>/    (symlink → canonical, 规划中)
+                │              │   .cursor/skills/<id>/  (symlink → canonical, 规划中)
                 │              │   beehive-manifest.yaml
                 └──────┬───────┘
                        │
@@ -72,6 +74,10 @@ beehive-skill-manager/
 ```
 
 > **Workspace 不是 project 的父级，project 也不是 workspace 的子模块。两者平级。**
+>
+> **Canonical 层（规划中）**：`.agents/skills/<id>/` 是多 target 共享的单一事实来源，
+> 各 target 目录（`.trae/skills/<id>/` 等）通过 symlink 指向 canonical。
+> 详见 [02-data-flow.md §1.2](./02-data-flow.md) 和 [05-key-mechanisms.md §11](./05-key-mechanisms.md)。
 
 ### 3.1 关键不变式
 

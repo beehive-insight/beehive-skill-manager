@@ -34,7 +34,7 @@
 
 任意数量。每个 project 独立维护。
 
-**目录结构**：
+**目录结构（当前）**：
 
 ```
 <project>/
@@ -54,7 +54,31 @@
 │           └── ...
 ```
 
+**目录结构（规划中，路线图 §C2 落地后）**：
+
+```
+<project>/
+├── beehive-manifest.(yaml|yml|json)
+├── beehive-manifest.state.(yaml|yml|json)
+│
+├── .agents/                                   # Canonical 层（单一事实来源）
+│   └── skills/
+│       └── <skill-id>/                        # 真实文件 + meta.json
+│           ├── beehive-skill.json
+│           ├── SKILL.md
+│           ├── beehive-skill.meta.json        # meta.target = ["trae", "cursor"]
+│           └── ...
+│
+├── .trae/
+│   └── skills/
+│       └── <skill-id>                         # Symlink → .agents/skills/<skill-id>
+├── .cursor/
+│   └── skills/
+│       └── <skill-id>                         # Symlink → .agents/skills/<skill-id>
+```
+
 > `skillsDir` 默认 `.trae/skills`，但 `config/defaults.ts` 中可配（`targets.<target>.skillsDir`）。
+> canonical 层（`.agents/skills/`）是**增量增强**，单 target 安装时可不使用 canonical 层。
 
 **Manifest 查找行为**：CLI 在 `install/upgrade` 无参数时调用 `core/manifest/project.ts:findProjectManifest()`，从 `cwd` **向上**查找 `beehive-manifest.(yaml|yml|json)`，找到后以 manifest 所在目录为 `projectDir`。
 

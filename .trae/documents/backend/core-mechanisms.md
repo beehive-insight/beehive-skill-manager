@@ -189,6 +189,26 @@ packages/core/src/
 6. 返回 DriftSummary
 ```
 
+### 3.7 workspace sync 状态检测
+
+```
+1. workspace/sync.ts:resolveWorkspaceSyncInfo(params)
+   ↓
+2. 读取 project 端 meta.baseline.contentHash
+   ↓
+3. 读取 workspace 侧 decl.contentHash
+   ↓
+4. 对比：
+   - synced：两者 contentHash 相等
+   - project_modified：project 有 drift 且 hash 不等
+   - workspace_changed：project 无 drift 但 hash 不等
+   - unknown：缺 workspace 或缺 hash
+   ↓
+5. 返回 WorkspaceSyncInfo
+```
+
+> **规划中（路线图 G1）**：增加 `workspace_deleted` 状态——workspace 目录存在但该 skill 的 decl 不存在，区别于 `unknown`（workspace 不可达）。详见 [../design/03-roadmap.md §G](../design/03-roadmap.md)。
+
 ---
 
 ## 4. Hash 机制
@@ -257,6 +277,8 @@ type SkillDecl = {
   // ... 详见 skills/decl.ts
 };
 ```
+
+> **规划中（路线图 B4）**：新增可选字段 `internal?: boolean`。`scanInstalledSkills` 默认过滤 `internal: true` 的 skill，`--include-internal` 可查看。详见 [../design/03-roadmap.md §B4](../design/03-roadmap.md)。
 
 ### 6.2 校验
 

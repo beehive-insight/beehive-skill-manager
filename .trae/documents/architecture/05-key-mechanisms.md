@@ -267,3 +267,128 @@ tool({
 - 任何批量操作（多 skill install / 多 file hash）**第一个失败立即停止**
 - 已成功的部分写入 `state.json`，等待用户决定（不静默回滚）
 - 详细：[`packages/core/src/installer/install-files.ts`](../../packages/core/src/installer/install-files.ts)
+
+---
+
+## 11. Multi-Target Canonical 分发（规划中）
+
+> 本机制对应路线图 [§C2-C4](../design/03-roadmap.md#33-§c-multi-target-分发借鉴-vercel-agentsskills--pnpm-store-模式)。
+> **当前尚未实现**，以下为目标设计。约束见 [../design/04-constraints.md §7.5](../design/04-constraints.md)。
+
+### 11.1 核心规则
+
+> `.agents/skills/<id>/` 是 canonical（单一事实来源），各 target 目录（`.trae/skills/<id>/` 等）通过 symlink 指向 canonical。
+
+### 11.2 目标目录布局
+
+```
+<project>/
+├── .agents/
+│   └── skills/
+│       └── <skill-id>/              # Canonical（真实文件 + meta.json）
+│           ├── beehive-skill.json
+│           ├── SKILL.md
+│           ├── beehive-skill.meta.json
+│           └── ...（skill 内容文件）
+├── .trae/
+│   └── skills/
+│       └── <skill-id>               # Symlink → ../../.agents/skills/<skill-id>
+├── .cursor/
+│   └── skills/
+│       └── <skill-id>               # Symlink → ../../.agents/skills/<skill-id>
+```
+
+### 11.3 与现有架构的关系
+
+| 现有 | 增强后 | 变化 |
+|---|---|---|
+| `getSkillDir()` 直接返回 `.trae/skills/<id>/` | 返回 `.agents/skills/<id>/`（canonical） | layout.ts 改 |
+| `meta.target: string` | `meta.target: string \| string[]` | types.ts 扩展 |
+| install 写到 target 目录 | install 写到 canonical + 创建 target symlink | install-files.ts 增强 |
+| drift 在 target 检测 | drift 在 canonical 检测（一次即可） | drift.ts 适配 |
+| uninstall 直接删目录 | uninstall 删 symlink + 引用计数判断是否删 canonical | uninstall.ts 增强 |
+
+> **关键**：这是增量增强，不是重构。单 target 安装（无 canonical 层）继续工作。
+
+### 11.4 安装流程（目标）
+
+```
+1. 解析 source → 获取 tarball
+2. 解压到 .agents/skills/<id>/（canonical）
+3. 计算 baseline + 写 meta.json（meta.target = ["trae", "cursor"]）
+4. 对每个 target：
+   a. 创建 target 目录（如 .trae/skills/）
+   b. symlink-dir: 创建 .trae/skills/<id> → .agents/skills/<id>
+   c. Windows 上自动用 junction
+5. 更新 beehive-manifest.state
+```
+
+### 11.5 删除流程（目标）
+
+```
+1. 对要删除的 target：
+   a. 删除 symlink（.trae/skills/<id>）
+   b. 从 meta.target 数组移除该 target
+2. 检查 meta.target 是否为空：
+   a. 不为空 → 更新 meta.json，保留 canonical
+   b. 为空 → 删除 canonical 目录（.agents/skills/<id>/）
+3. 更新 beehive-manifest.state
+```
+
+### 11.6 drift 检测（目标）
+
+- drift 在 canonical 目录（`.agents/skills/<id>/`）上检测一次
+- symlink 透传：改 `.trae/skills/<id>/SKILL.md` 等于改 canonical
+- 无需对每个 target 分别检测
+
+### 11.7 实现依赖
+
+- [`symlink-dir`](https://github.com/pnpm/symlink-dir)：pnpm 底层依赖，跨平台目录 symlink（Windows 用 junction，无需 Developer Mode）
+
+---
+
+## 12. 安全增强（规划中）
+
+> 以下是与 vercel-skills 对比后发现的**安全缺口**补齐方案。
+> 约束见 [../design/04-constraints.md §7.4](../design/04-constraints.md)。
+
+### 12.1 终端转义清理（CWE-150 防御）
+
+> skill 内容里的 ANSI 转义码可在终端中清屏、改标题、伪造输出。
+
+**现状**：完全未实现。
+
+**目标**：新增 `packages/core/src/utils/sanitize.ts`，剥离六类终端转义序列：
+
+| 类型 | 正则 | 说明 |
+|---|---|---|
+| CSI | `/\x1b\[[0-9;?]*[ -\/]*[@-~]/g` | `ESC[...final` |
+| OSC | `/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g` | `ESC]...BEL/ST` |
+| DCS/PM/APC | `/\x1b[OPX^_][^\x1b]*\x1b\\/g` | 设备控制串 |
+| 两字节 escape | `/\x1b[@-\\]_]/g` | `ESC + char` |
+| C1 控制码 | `/[\x80-\x9f]/g` | 0x80-0x9F |
+| 原始控制字符 | `/[\x00-\x08\x0b\x0c\x0e-\x1f]/g` | 保留 `\t` `\n` |
+
+**应用点**：skill name / description / 文件内容的终端输出路径。
+
+### 12.2 skillId 归一化（sanitizeName）
+
+> 防止 skill id 含 `..`/`/`/空格 等危险字符。
+
+**现状**：`getSkillIdFromPackageName` 只做 unscope（`@scope/name` → `name`），不过滤非法字符。
+
+**目标**：新增 `sanitizeName`，规则：
+- 非 `[a-z0-9._-]` 字符替换为 `-`
+- 去除首尾 `.` 和 `-`
+- 限制 255 字符
+- 拒绝 `..` 路径穿越
+
+### 12.3 路径安全统一入口
+
+**现状**：`assertSafeRelativePath` 在 `uninstall.ts` 和 `push.ts` 各定义一次（重复代码）。
+
+**目标**：统一到 `packages/core/src/utils/path-safety.ts`，导出：
+- `sanitizeName(name: string): string`
+- `isPathSafe(base: string, target: string): boolean`
+- `pathsOverlap(a: string, b: string): boolean`
+- `isSubpathSafe(subpath: string): boolean`

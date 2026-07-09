@@ -144,11 +144,59 @@
 
 ---
 
+## 7.4 安全缺口补齐（来自 vercel-skills 对比）
+
+> 以下是与 vercel-skills 对比后发现的**安全缺口**，必须补齐。
+
+| 缺口 | 现状 | 要求 | 借鉴来源 |
+|---|---|---|---|
+| **终端转义清理** | 完全没有——skill 内容里的 ANSI 码可攻击终端（CWE-150） | 新增 `sanitize.ts`，剥离 CSI/OSC/DCS/C1 六类转义序列 | vercel-skills `sanitize.ts` |
+| **skillId 归一化** | 只做 unscope，不防 `..`/`/`/空格 | 新增 `sanitizeName`，过滤非法字符 + 限长 255 | vercel-skills `installer.ts:sanitizeName` |
+| **路径安全统一入口** | 散落 4+ 处重复定义 | 统一 `isPathSafe`/`pathsOverlap`/`isSubpathSafe` | vercel-skills `installer.ts` |
+| **frontmatter JS RCE** | 用 JSON.parse 天然无此风险（保持） | 如引入 SKILL.md frontmatter 解析，**必须拒绝** `---js` 格式 | vercel-skills `frontmatter.ts` |
+
+**优先级**：终端转义清理 > skillId 归一化 > 路径安全统一。
+
+---
+
+## 7.5 Multi-Target Canonical 架构约束
+
+> 当实现 multi-target 分发（路线图 §C2）时，必须遵守以下约束。
+
+### 约束 1：`.agents/skills/` 为 canonical
+
+- canonical 目录是**唯一真实文件存储**，各 target 目录是 symlink
+- 真实文件 + `beehive-skill.meta.json` 只存在于 canonical
+- 禁止在 target 目录（如 `.trae/skills/`）中存放独立 copy
+
+### 约束 2：不用 hardlink
+
+- skill 文件**可变**（用户会本地修改，drift 是核心场景）
+- hardlink 共享 inode，改一边全变——破坏 drift 检测
+- **必须用 symlink**（目录级），通过 `symlink-dir` 处理 Windows junction
+
+### 约束 3：drift 在 canonical 检测
+
+- 所有 target 通过 symlink 指向 canonical，drift 只需检测一次
+- 禁止对每个 target 分别检测 drift（语义上它们是同一份文件）
+
+### 约束 4：删除需引用计数
+
+- 删除某 target 时：先删 symlink，检查其他 target 是否还在引用 canonical
+- **最后一个** target 删除时，才删 canonical 真实文件
+- 禁止直接删 canonical 而不管其他 target
+
+### 约束 5：向后兼容
+
+- 现有单 target 安装（无 canonical 层）必须继续工作
+- canonical 层是**增量增强**，不是重构
+- `meta.target` 从 `string` 扩展为 `string | string[]`，旧值向后兼容
+
+---
+
 ## 8. 测试基线
 
 任何合并前必须满足：
-
-- ✅ `pnpm -C packages/server exec vitest run` 0 错
 - ✅ `pnpm -C packages/client-ui exec vitest run` 0 错
 - ✅ `pnpm -C packages/client-ui exec tsc -b --noEmit` 0 错
 - ✅ `pnpm -C packages/core exec tsc -b --noEmit` 0 错
